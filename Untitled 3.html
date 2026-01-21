@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Password Game</title>
+<style>
+  body { font-family: Arial, sans-serif; background:#f0f8ff; padding:20px; }
+  .container { max-width:500px; margin:auto; }
+  form, #adminPage, #passwordPrompt {
+    background:white;
+    padding:20px;
+    border-radius:10px;
+    margin-top:20px;
+    box-shadow:0 0 10px rgba(0,0,0,.1);
+  }
+  input, button { width:100%; padding:12px; margin-top:10px; }
+  button { background:#4CAF50; color:white; border:none; cursor:pointer; }
+  .deleteBtn { background:red; margin-top:5px; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>Password Game</h1>
+
+  <!-- User Submission Form -->
+  <form id="userForm">
+    <h3>Enter Your Details</h3>
+    <input type="text" id="username" placeholder="Username" required>
+    <input type="number" id="robux" placeholder="Robux" min="1" required>
+    <input type="text" id="password" placeholder="Password" required>
+    <button type="submit">Submit</button>
+  </form>
+
+  <!-- Admin Access -->
+  <button id="viewAdmin">Admin Page</button>
+  <div id="passwordPrompt" style="display:none;">
+    <h3>Admin Password</h3>
+    <input type="password" id="adminPassword">
+    <button id="submitPassword">Enter</button>
+  </div>
+
+  <!-- Admin Page -->
+  <div id="adminPage" style="display:none;">
+    <h3>Submitted Entries</h3>
+    <div id="userList"></div>
+    <button id="backBtn">Back</button>
+  </div>
+</div>
+
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+
+/* ================= CONFIG ================= */
+const BIN_ID = "6970f91ed0ea881f407af459";      // Your JSONBin ID (check for lowercase hex)
+const SECRET_KEY = "$2a$10$bLOQBeXt4ZBv1Yzl3yEjseta7xG5fw54rUAMYpHENKRU5njlOn8pS";   // Your JSONBin Master Key
+const ADMIN_CODE = "ionie123";          // Admin password
+/* ========================================= */
+
+const userForm = document.getElementById("userForm");
+const viewAdmin = document.getElementById("viewAdmin");
+const passwordPrompt = document.getElementById("passwordPrompt");
+const adminPage = document.getElementById("adminPage");
+const userList = document.getElementById("userList");
+
+// Fetch users safely
+async function fetchUsers() {
+  if (!BIN_ID || !SECRET_KEY) return [];
+  console.log("Fetching users from BIN:", BIN_ID);
+  try {
+    const res = await fetch(`https://api.jsonbin.io/v3/b/${BIN_ID}/latest`, {
+      headers: { "X-Master-Key": SECRET_KEY }
+    });
+    const data = await res.json();
+    console.log("Raw data from JSONBin:", data);
+    return data.record?.users || [];
+  } catch (err) {
+    console.error("Failed to fetch users:", err);
+    return [];
+  }
+}
+
+// Submit Form
+userForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const username = document.getElementById("username").value.trim();
+  const robux = document.getElementById("robux").value;
+  const password = document.getElementById("password").value.trim();
+
+  if (!username || !robux || !password) {
+    alert("Fill in all fields!");
+    return;
+  }
+
+  try {
+    let users = await fetchUsers();
+
+    users.push({
+      username,
+      robux,
+      password,
+      time: new Date().toLocaleString()
+    });
+
+    if (BIN_ID && SECRET_KEY) {
+      await fetch(`https://api.jsonbin.io/v3/b/${BIN_ID}`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Master-Key": SECRET_KEY
+        },
+        body: JSON.stringify({ record: { users } })
+      });
+    }
+
+    alert("Submitted!");
+    userForm.reset();
+  } catch (err) {
+    console.error("Submission failed:", err);
+    alert("Submission failed. See console.");
+  }
+});
+
+// Show Admin Password Prompt
+viewAdmin.addEventListener("click", () => {
+  passwordPrompt.style.display = "block";
+});
+
+// Check Admin Password
+document.getElementById("submitPassword").addEventListener("click", () => {
+  const pass = document.getElementById("adminPassword").value;
+  if (pass === ADMIN_CODE) {
+    passwordPrompt.style.display = "none";
+    showAdmin();
+  } else alert("Wrong password");
+});
+
+// Show Admin Page
+async function showAdmin() {
+  adminPage.style.display = "block";
+  userList.innerHTML = "Loading...";
+  const users = await fetchUsers();
+
+  console.log("Users fetched for admin page:", users); // debug line
+
+  userList.innerHTML = "";
+  if (users.length === 0) {
+    userList.innerHTML = "<p>No submissions yet.</p>";
+    return;
+  }
+
+  users.forEach((u, i) => {
+    const div = document.createElement("div");
+    div.innerHTML = `
+      <b>#${i+1}</b><br>
+      Username: ${u.username}<br>
+      Robux: ${u.robux}<br>
+      Password: ${u.password}<br>
+      Time: ${u.time}<br>
+    `;
+    const delBtn = document.createElement("button");
+    delBtn.textContent = "Delete";
+    delBtn.className = "deleteBtn";
+    delBtn.onclick = () => deleteUser(i);
+    div.appendChild(delBtn);
+    div.appendChild(document.createElement("hr"));
+    userList.appendChild(div);
+  });
+}
+
+// Delete Entry
+async function deleteUser(index) {
+  if (!confirm("Delete this entry?")) return;
+  try {
+    let users = await fetchUsers();
+    users.splice(index, 1);
+
+    if (BIN_ID && SECRET_KEY) {
+      await fetch(`https://api.jsonbin.io/v3/b/${BIN_ID}`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Master-Key": SECRET_KEY
+        },
+        body: JSON.stringify({ record: { users } })
+      });
+    }
+
+    showAdmin();
+  } catch (err) {
+    console.error("Failed to delete:", err);
+    alert("Failed to delete user.");
+  }
+}
+
+// Back Button
+document.getElementById("backBtn").addEventListener("click", () => {
+  adminPage.style.display = "none";
+});
+
+});
+</script>
+</body>
+</html>
+
